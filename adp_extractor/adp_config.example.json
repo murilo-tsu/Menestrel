@@ -1,0 +1,8 @@
+{
+  "minio_host": "10.91.5.108:9000",
+  "minio_user": "menestrel_adp",
+  "minio_secret": "",
+  "minio_secure": false,
+  "sftp_key": "C:/caminho/fora/do/repo/KEY_SFTP.pem",
+  "local_dir": "C:/Temp/t1/adp"
+}

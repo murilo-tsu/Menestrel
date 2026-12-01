@@ -3,18 +3,29 @@ __pycache__/
 
 # Artefatos de execução — nunca devem ser commitados (ver "Bug Fix - Commit Mismatch")
 *.log
-dag_trigger/menestrel.pid
-dag_trigger/menestrel_heartbeat.txt
-dag_trigger/menestrel.pause
-
-# Pastas de comparação/auditoria do merge vFTO x vFH — só locais, nunca versionadas
-dag_trigger_vFH/
-dag_trigger_vFTO/
-dag_trigger_vFTO_new/
-_legacy/
+sap4hana_extractor/menestrel.pid
+sap4hana_extractor/menestrel_heartbeat.txt
+sap4hana_extractor/menestrel.pause
+sap4hana_extractor/daily_state.json
+sap4hana_extractor/error_log.txt
+sap4hana_extractor/spark_fallback_log.csv
+sap4hana_extractor/purchase_order_header_text.txt
+sap4hana_extractor/venv/
+sap4hana_extractor/*.zip
+sap4hana_extractor/_baks/
+# contexto interno (IPs, usuários, infra) — repo é público
+sap4hana_extractor/ctx_menestrel*.md
 
 # Credenciais — nunca versionar, ficam só na máquina de produção
 *.enc
 key.key
 sp_key.key
 SENHA.txt
+*.pem
+
+# ADP :: dados de RH (LGPD) e venvs — nunca versionar, repo é público
+adp_extractor/**/*.txt
+!adp_extractor/requirements.txt
+adp_extractor/adp_config.json
+adp_extractor/**/*.xls*
+adp_extractor/py_dt_in/venv/
