@@ -90,7 +90,7 @@ def print_header():
     w = min(shutil.get_terminal_size().columns, 84)
     print(HEADER)
     print(f"{Fore.LIGHTWHITE_EX}{'═' * w}")
-    print("Orquestrador SAP4HANA :: v6.2.0")
+    print("Orquestrador SAP4HANA :: v7.0.0")
     print(f"Inicializado {datetime.now():%Y-%m-%d %H:%M:%S} @10.91.0.60")
     print(f"{Fore.LIGHTGREEN_EX}Aguardando scripts agendados")
     print(f"{Fore.LIGHTWHITE_EX}{'═' * w}{Style.RESET_ALL}")
