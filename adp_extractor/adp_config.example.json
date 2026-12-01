@@ -4,5 +4,8 @@
   "minio_secret": "",
   "minio_secure": false,
   "sftp_key": "C:/caminho/fora/do/repo/KEY_SFTP.pem",
-  "local_dir": "C:/Temp/t1/adp"
+  "local_dir": "C:/Temp/t1/adp",
+  "airflow_url": "",
+  "airflow_user": "",
+  "airflow_password": ""
 }

@@ -1,7 +1,7 @@
 r"""
 menestrel 4 ADP :: orquestrador único das 3 empresas (heringer, salitre, tocantins).
 Baixa os arquivos de RH da ADP (SFTP) para a máquina local e sobe para o bucket
-MinIO `adp`, do jeito que vieram (sem renomear): adp/<empresa>/<arquivo>.
+MinIO `adp-tmp`, do jeito que vieram (sem renomear): adp-tmp/<empresa>/<arquivo>.
 
 Projeto isolado (não importa nada do Menestrel). Na VM:
     python -m venv .venv
@@ -20,6 +20,9 @@ import fnmatch
 import logging
 import shutil
 import socket
+import base64
+import urllib.request
+import urllib.error
 from datetime import datetime
 from stat import S_ISREG
 
@@ -63,7 +66,7 @@ ARQUIVOS = {
 
 class MinioADP:
     """Upload mínimo para o bucket `adp`. Só grava — o usuário menestrel_adp não apaga."""
-    BUCKET = "adp"
+    BUCKET = "adp-tmp"
 
     def __init__(self, host, user, secret, secure=False):
         # ponytail: secure=False por decisão provisória (DEV sem TLS); virar True no adp_config.json quando houver HTTPS
@@ -99,7 +102,12 @@ def mais_recente(listagem, padrao):
     """Arquivo mais recente que casa com o padrão e tem > 1KB (regra dos scripts antigos)."""
     candidatos = [a for a in listagem
                   if S_ISREG(a.st_mode) and fnmatch.fnmatch(a.filename, padrao) and a.st_size > 1024]
-    return max(candidatos, key=lambda a: a.st_mtime).filename if candidatos else None
+    return max(candidatos, key=lambda a: a.st_mtime) if candidatos else None
+
+
+def descrever(a):
+    """Tamanho e horário de modificação no Inbox — para rastrear variação de conteúdo da ADP."""
+    return f"{a.st_size / 1024:,.0f} KB, gerado {datetime.fromtimestamp(a.st_mtime):%Y-%m-%d %H:%M}"
 
 
 def rodada(cfg):
@@ -119,15 +127,18 @@ def rodada(cfg):
             pasta = os.path.join(cfg["local_dir"], empresa)
             os.makedirs(pasta, exist_ok=True)
             for padrao in padroes:
-                nome = mais_recente(listagem, padrao)
-                if not nome:
-                    logging.warning(f"{empresa}/{padrao} :: não encontrado no Inbox da ADP")
+                remoto = mais_recente(listagem, padrao)
+                if not remoto:
+                    pequenos = [descrever(a) for a in listagem if fnmatch.fnmatch(a.filename, padrao)]
+                    motivo = f"existe mas ≤ 1 KB ({'; '.join(pequenos)})" if pequenos else "ausente"
+                    logging.warning(f"{empresa}/{padrao} :: não obtido no Inbox da ADP — {motivo}")
                     faltando.append(f"{empresa}/{padrao}")
                     continue
+                nome = remoto.filename
                 local = os.path.join(pasta, nome)
                 try:
                     sftp.get(REMOTE_DIR + nome, local)
-                    logging.info(f"{empresa}/{nome} :: baixado")
+                    logging.info(f"{empresa}/{nome} :: baixado ({descrever(remoto)})")
                 except Exception:
                     logging.error(f"{empresa}/{nome} :: falha no download", exc_info=True)
                     faltando.append(f"{empresa}/{nome}")
@@ -143,7 +154,31 @@ def rodada(cfg):
         logging.error(f"Uploads com falha ({len(falha_upload)}): {', '.join(falha_upload)}")
     ok = not (faltando or falha_upload)
     logging.info(f"Final :: extração ADP — {'OK' if ok else 'COM FALHAS'}")
+    if ok:
+        disparar_dag(cfg)
     return ok
+
+
+def disparar_dag(cfg, dag_id="minio_adp"):
+    """Dispara a DAG do datamart ADP no Airflow. Sem airflow_url no config = gatilho desligado.
+    Nunca derruba a rodada: os arquivos já estão no adp-tmp."""
+    if not cfg.get("airflow_url"):
+        logging.info(f"[D][A][G] {dag_id} :: gatilho desligado (sem airflow_url no adp_config.json)")
+        return
+    url = f"{cfg['airflow_url'].rstrip('/')}/api/v1/dags/{dag_id}/dagRuns"
+    corpo = json.dumps({"conf": {}, "dag_run_id": f"MENESTREL_ADP__{datetime.now():%Y-%m-%dT%H-%M-%S_%f}"}).encode()
+    auth = base64.b64encode(f"{cfg['airflow_user']}:{cfg['airflow_password']}".encode()).decode()
+    req = urllib.request.Request(url, data=corpo, method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json", "Authorization": f"Basic {auth}"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            j = json.load(r)
+        logging.info(f"[D][A][G] {j.get('dag_id')} disparada :: {j.get('dag_run_id')} ({j.get('state')})")
+    except urllib.error.HTTPError as e:
+        nivel = logging.WARNING if e.code == 404 else logging.ERROR  # 404 = DAG ainda não publicada no Airflow
+        logging.log(nivel, f"[D][A][G] {dag_id} :: HTTP {e.code} — {e.read().decode(errors='replace')[:300]}")
+    except Exception as e:
+        logging.error(f"[D][A][G] {dag_id} :: falha ao disparar — {e}")
 
 
 def rodada_segura(cfg):
@@ -154,12 +189,50 @@ def rodada_segura(cfg):
         return False
 
 
+# Cores ANSI puras (mesmo visual do menestrel.py sem depender de colorama).
+CIANO, BRANCO, VERDE, AMARELO, VERMELHO, RESET = (f"\033[{c}m" for c in (36, 97, 92, 93, 91, 0))
+
+HEADER = f"""{CIANO}
+╭┬╮╭─╴╭╮╷╭─╴╭─╮╶┬╴╭─╮╭─╴╷      ╭─╮┌─╮╭─╮
+│││├╴ │╰┤├╴ ╰─╮ │ ├┬╯├╴ │    4 ├─┤│ │├─╯
+╵ ╵╰─╴╵ ╵╰─╴╰─╯ ╵ ╵╰╴╰─╴╰─╴    ╵ ╵└─╯╵
+{RESET}"""
+
+
+def print_header(cfg):
+    w = min(shutil.get_terminal_size().columns, 84)
+    print(HEADER)
+    print(f"{BRANCO}{'═' * w}")
+    print(f"Extrator ADP :: SFTP → MinIO {cfg['minio_host']}/{MinioADP.BUCKET}")
+    print(f"Inicializado {datetime.now():%Y-%m-%d %H:%M:%S} @{socket.gethostname()}")
+    print(f"{VERDE}Rodadas agendadas: {', '.join(HORARIOS)}")
+    print(f"{BRANCO}{'═' * w}{RESET}")
+
+
+class _ConsoleFormatter(logging.Formatter):
+    """Igual ao console do menestrel.py: 'HH:MM:SS » msg', ! aviso, x erro, + sucesso."""
+    _COR = {logging.WARNING: (AMARELO, '! '), logging.ERROR: (VERMELHO, 'x '), logging.CRITICAL: (VERMELHO, 'x ')}
+
+    def format(self, record):
+        msg = super().format(record)
+        cor, marca = self._COR.get(record.levelno, ('', ''))
+        if record.levelno == logging.INFO and (msg.endswith('— OK') or 'disparada ::' in msg):
+            cor, marca = VERDE, '  + '
+        hora, _, resto = msg.partition(' ')
+        return f"{hora} » {cor}{marca}{resto}{RESET if cor else ''}"
+
+
 def configurar_log():
+    if os.name == "nt":
+        os.system("")  # liga as sequências ANSI no console clássico do Windows
+    for s in (sys.stdout, sys.stderr):
+        if s:  # saída redirecionada (cp1252) não pode derrubar o processo por causa do logo
+            s.reconfigure(errors="replace")
     console = logging.StreamHandler()
-    console.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s\n  » %(message)s', '%Y-%m-%d %H:%M:%S'))
+    console.setFormatter(_ConsoleFormatter('%(asctime)s %(message)s', datefmt='%H:%M:%S'))
     logging.basicConfig(
         level=logging.INFO,
-        format='%(asctime)s - %(levelname)s - %(message)s',
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         datefmt='%Y-%m-%d %H:%M:%S',
         handlers=[logging.FileHandler(os.path.join(BASE_DIR, 'menestrel_adp.log'), encoding='utf-8'), console],
         force=True,
@@ -172,12 +245,7 @@ if __name__ == "__main__":
         os.system("title menestrel 4 ADP")
     configurar_log()
     cfg = carregar_config()
-
-    w = min(shutil.get_terminal_size().columns, 84)
-    print("═" * w)
-    print(f"menestrel 4 ADP :: ADP (SFTP) → MinIO {cfg['minio_host']}/{MinioADP.BUCKET}")
-    print(f"Inicializado {datetime.now():%Y-%m-%d %H:%M:%S} · rodadas {', '.join(HORARIOS)}")
-    print("═" * w)
+    print_header(cfg)
 
     if "--agora" in sys.argv:
         sys.exit(0 if rodada_segura(cfg) else 1)
