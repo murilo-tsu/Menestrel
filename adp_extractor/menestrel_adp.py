@@ -154,10 +154,11 @@ def rodada(cfg):
         logging.error(f"Uploads com falha ({len(falha_upload)}): {', '.join(falha_upload)}")
     ok = not (faltando or falha_upload)
     logging.info(f"Final :: extração ADP — {'OK' if ok else 'COM FALHAS'}")
-    if ok:
-        disparar_dag(cfg)
-    else:
-        logging.warning("[D][A][G] minio_adp :: não disparada — rodada COM FALHAS")
+    # Dispara sempre: arquivo que faltou fica com a versão anterior no adp-tmp, e o datamart
+    # grava o timestamp de origem por arquivo — o atraso fica visível, não escondido.
+    if not ok:
+        logging.warning("[D][A][G] minio_adp :: rodada COM FALHAS — disparando mesmo assim")
+    disparar_dag(cfg)
     return ok
 
 
