@@ -156,6 +156,8 @@ def rodada(cfg):
     logging.info(f"Final :: extração ADP — {'OK' if ok else 'COM FALHAS'}")
     if ok:
         disparar_dag(cfg)
+    else:
+        logging.warning("[D][A][G] minio_adp :: não disparada — rodada COM FALHAS")
     return ok
 
 
