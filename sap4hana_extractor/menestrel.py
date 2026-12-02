@@ -153,7 +153,7 @@ def limpar_variaveis():
 
         # Bibliotecas a serem protegidas a cada execução de limpeza de variáveis
         'schedule', 'logging', 'datetime', 'Fore', 'Style', 'init', 'time', 'threading',
-        'json', 'os', 't', 'sap', 'minio', 'Minio', 'MinioConnector',
+        'json', 'os', 't', 'sap', 'minio', 'Minio', 'MinioConnector', 'shutil',
 
         # Funções e variáveis auxiliares
         'extracao_diaria', 'extracoes_incrementais', 'HEADER', 'print_header',
