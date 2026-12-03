@@ -43,6 +43,8 @@ from engdds_nf_01 import engdds_nf_01_main
 from engdds_zmb5t import engdds_zmb5t_main
 from engdds_mb52 import engdds_mb52_main, engdds_mb52_embalagens_main
 from engdds_erp_forecast import engdds_erp_forecast_main
+from engdds_ztm_cost_calc import engdds_ztm_cost_calc_main
+from engdds_vbkd import engdds_vbkd_main
 
 # Inicializando o COLORAMA
 init()
@@ -134,7 +136,7 @@ def limpar_variaveis():
         'pre_task', 'task01', 'task02', 'task03', 'task04', 'task05', 'task06', 'task07',
         'task08', 'task09', 'task10', 'task11', 'task12', 'task13',
         'task14', 'task15', 'task16', 'task17', 'task18', 'task19', 'task20',
-        'task21', 'task22', 'task23', 'task24', 'task25', 'task26', 'task27', 'task28',
+        'task21', 'task22', 'task23', 'task24', 'task25', 'task26', 'task27', 'task28', 'task29', 'task30',
         'hourly_task01', 'hourly_task02', 'hourly_task03', 'hourly_task04',
         'hourly_task05', 'hourly_task06', 'hourly_task07', 'hourly_task08', 'position_files',
 
@@ -150,6 +152,7 @@ def limpar_variaveis():
         'engdds_zfi_gl_pivb_main', 'engdds_mb51_consumo_main', 'engdds_fbl3h_main',
         'engdds_fbl5h_main', 'engdds_nf_01_main', 'engdds_zmb5t_main', 'engdds_mb52_main',
         'engdds_erp_forecast_main', 'engdds_mb52_embalagens_main',
+        'engdds_ztm_cost_calc_main', 'engdds_vbkd_main',
 
         # Bibliotecas a serem protegidas a cada execução de limpeza de variáveis
         'schedule', 'logging', 'datetime', 'Fore', 'Style', 'init', 'time', 'threading',
@@ -517,6 +520,30 @@ def task28():
         limpar_variaveis()
 
 
+def task29():
+    try:
+        erros = engdds_ztm_cost_calc_main(incremental=True)
+        if erros:  # o main devolve a lista em vez de levantar; sem isso o retry/resume dariam como OK
+            raise RuntimeError(f"{len(erros)} empresa(s)/lote(s) falharam: {erros}")
+        logging.info("ENGDDS_ZTM_COST_CALC_MAIN executado")
+    except Exception as erro:
+        logging.error(f"ENGDDS_ZTM_COST_CALC_MAIN não executado: {erro}")
+        raise
+    finally:
+        limpar_variaveis()
+
+
+def task30():
+    try:
+        engdds_vbkd_main()
+        logging.info("ENGDDS_VBKD_MAIN executado")
+    except Exception as erro:
+        logging.error(f"ENGDDS_VBKD_MAIN não executado: {erro}")
+        raise
+    finally:
+        limpar_variaveis()
+
+
 # ╔══════════════════════════════════════════════════════════════════════════════════╗
 # ║ HELPERS :: Log verboso por task incremental                                      ║
 # ║ ---------------------------------------------                                    ║
@@ -723,6 +750,8 @@ def extracao_diaria():
         rodar(task25,    "FBL5H")
         rodar(task26,    "NF_01")
         rodar(task27,    "ERP_FORECAST")
+        rodar(task29,    "ZTM_COST_CALC")
+        rodar(task30,    "VBKD")
 
         trigger.trigger_airflow_dag(dag_name='minio_daily_chain')
         marcar_daily_concluida()

@@ -199,5 +199,18 @@
             {
                 "path":"C:/Temp/t1/erp_forecast",
                 "files":"ZMM_FORECAST_STOCK.xlsx"
+            },
+        
+        "engdds_ztm_cost_calc.py":
+            {
+                "path":"C:/Temp/t1/ztm_cost_calc",
+                "files":["ZTM_COST_CALC_E600.XLSX", "ZTM_COST_CALC_E900.XLSX", "ZTM_COST_CALC_E890.XLSX"],
+                "company":["E600","E900","E890"]
+            },
+
+        "engdds_vbkd.py":
+            {
+                "path":"C:/Temp/t1/vbkd",
+                "files":["VBKD_CONTRATOS.XLSX"]
             }
 }
