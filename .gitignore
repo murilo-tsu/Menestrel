@@ -29,3 +29,7 @@ adp_extractor/**/*.txt
 adp_extractor/adp_config.json
 adp_extractor/**/*.xls*
 adp_extractor/py_dt_in/venv/
+
+# exports de autorização SAP — repo é público
+*.xlsx
+*.XLSX
