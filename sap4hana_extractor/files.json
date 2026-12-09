@@ -212,5 +212,10 @@
             {
                 "path":"C:/Temp/t1/vbkd",
                 "files":["VBKD_CONTRATOS.XLSX"]
+            },
+    "engdds_release_strategy.py":
+            {
+                "path":"C:/Temp/t1/release_strategy",
+                "files":["T16FS.XLSX","T16FD.XLSX","T16FW.XLSX","T16FC.XLSX","T16FV.XLSX"]
             }
 }
