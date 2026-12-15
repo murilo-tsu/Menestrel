@@ -4,7 +4,8 @@ from minio import Minio
 from io import BytesIO
 
 class MinioConnector:
-    def __init__ (self, host='10.91.5.35:9000', user='datainsights_fh', pswd='Heringer123', secure=False):
+    def __init__ (self, host='10.91.5.35:9000', user='menestrel_api', 
+        pswd='Zx8GzdrzxLwAg3D3dKDU90hOUCod3FOk', secure=False):
         
         self.host=host
         self.user=user

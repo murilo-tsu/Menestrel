@@ -1062,6 +1062,16 @@ if hourly_pendente_no_boot(datetime.now()):
         kickoff_incrementais()
     else:
         logging.info("Hourly no boot :: recusada — aguardando o próximo kickoff agendado.")
+else:
+    # Hourly já rodou (ou fora da janela/domingo): oferece forçar uma rodada avulsa.
+    # Padrão NÃO, para um relançamento do watchdog sem ninguém olhando não repetir a rodada.
+    logging.info("Hourly no boot :: nada pendente.")
+    if perguntar_com_timeout(
+        f"A hourly não está pendente. Forçar a rodada novamente? [s/N] (auto-não em {HOURLY_BOOT_TIMEOUT}s): ",
+        HOURLY_BOOT_TIMEOUT, padrao=False,
+    ):
+        logging.info("Hourly no boot :: rodada forçada pelo usuário.")
+        executar_incrementais()
 
 # Resume do estoque refresh :: se o processo caiu/reiniciou entre 19:05 e 22:00
 # sem concluir o ESTOQUE_FULL de hoje, pergunta se roda agora. Sem resposta em
