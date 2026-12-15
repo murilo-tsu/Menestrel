@@ -4,6 +4,57 @@
 
 O *Menestrel* é um orquestrador de scripts para a extração de relatórios do SAP4HANA via SAP GUI Scripting. Roda continuamente numa VM Windows com SAP GUI instalado, navegando as transações no lugar de um usuário humano, exportando os relatórios para Excel e subindo os arquivos para o MinIO — que serve como camada *stage* de entrada de dados para o pipeline (Airflow/Hadoop) consumido pelo time de Data Insights.
 
+### Instalação numa máquina nova (VM)
+
+O venv **não é portátil**: ele guarda o caminho absoluto do Python em que foi criado (`.venv\pyvenv.cfg` e os `.exe` de `.venv\Scripts`). Copiar a pasta `.venv` para outra máquina dá `did not find executable at ...`. Leve só o código e recrie o venv na máquina de destino.
+
+Pré-requisitos: Windows com sessão interativa sempre logada, SAP GUI com scripting habilitado, Excel e **Python 3.13** (python.org, com o *py launcher*).
+
+```powershell
+# 1. Entrar na pasta do extrator (ajuste o caminho)
+cd C:\caminho\para\Menestrel\sap4hana_extractor
+
+# 2. Conferir o Python
+py -3.13 --version
+
+# 3. Recriar o venv (apaga o que veio copiado, se houver)
+if (Test-Path .venv) { Remove-Item -Recurse -Force .venv }
+py -3.13 -m venv .venv
+
+# 4. Instalar as dependências
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# 5. Criar a pasta local dos exports
+New-Item -ItemType Directory -Force C:\Temp\t1 | Out-Null
+
+# 6. Testar a conexão com MinIO e Airflow (TcpTestSucceeded deve ser True)
+Test-NetConnection 10.91.5.35 -Port 9000
+Test-NetConnection 10.91.5.34 -Port 8080
+
+# 7. Primeira execução, manual e sempre de dentro desta pasta
+.\.venv\Scripts\python.exe menestrel.py
+```
+
+Depois de validar a primeira execução, registre o watchdog no Task Scheduler. Ele roda a cada 5 min e relança o `menestrel.py` com o mesmo Python do venv:
+
+```powershell
+$pasta  = (Get-Location).Path
+$acao   = New-ScheduledTaskAction -Execute "$pasta\.venv\Scripts\python.exe" `
+            -Argument "`"$pasta\watchdog_menestrel.py`"" -WorkingDirectory $pasta
+$gatilho = New-ScheduledTaskTrigger -Once -At (Get-Date) `
+            -RepetitionInterval (New-TimeSpan -Minutes 5)
+$config = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName 'Menestrel Watchdog' -Action $acao -Trigger $gatilho `
+    -Settings $config -User $env:USERNAME -RunLevel Limited
+```
+
+Observações:
+- Se o IP da VM não estiver liberado no firewall do MinIO (.35), o passo 6 dá timeout e é preciso pedir a liberação.
+- Rode sempre a partir de `sap4hana_extractor`: `files.json` e `daily_state.json` são lidos relativos ao diretório atual.
+- Só uma máquina pode rodar o Menestrel por vez. Antes de ligar a VM, desative o watchdog na máquina antiga (`Disable-ScheduledTask -TaskName 'Menestrel Watchdog'`); senão as duas extraem do SAP e disparam as DAGs em dobro.
+- `_startup_menestrel.bat` está desatualizado (aponta para Python 3.10 e para uma pasta antiga). Não use.
+
 ### Escopo
 
 - **Ponto de entrada**: `dag_trigger/menestrel.py`. Mantém um loop (`schedule.run_pending()`, a cada 10s) que dispara três grupos de tarefas:

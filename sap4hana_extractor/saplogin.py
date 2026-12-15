@@ -6,9 +6,7 @@ import threading
 import contextlib
 import logging
 from datetime import datetime
-from menestrel_encryptor import sp_crypto
 from requests.auth import HTTPBasicAuth
-from graph_api_connector import sharepoint
 import time
 import json
 import re
@@ -101,7 +99,6 @@ class SAPLogin:
             threading.Thread(target=_vigiar_popup_conexao, name="vigia_popup_sap", daemon=True).start()
 
         # SAP via SSO: credenciais vêm do login Windows, não há usuário/senha a ler.
-        self.sp_user, self.sp_pass = sp_crypto().credenciais_sharepoint()
         self.connection = None
         self.application = None
         self.session = None
@@ -342,19 +339,6 @@ class SAPLogin:
             yield
         finally:
             timer.cancel()
-
-
-    def upload_files(self, sharepoint_folder,local_file_path, ):
-        time.sleep(3)
-        try:
-            sp = sharepoint(self.sp_user, self.sp_pass)
-            sp.connect()
-            sp.upload(sharepoint_folder, local_file_path)
-            logging.info(f'SUCESSO :: {local_file_path} → {sharepoint_folder}')
-            return True
-        except Exception as erro:
-            logging.error(f'FALHA - {erro}', exc_info=True)
-            return False
 
 
     def trigger_airflow_dag(self,dag_name):
