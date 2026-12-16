@@ -119,6 +119,7 @@ def engdds_estoque_full_main():
                 # 2026-09-02 :: BUG ENCONTRADO --> DO NOT CALC NÃO TICKADO POR PADRAO
                 session.findById("wnd[0]/tbar[1]/btn[17]").press()
                 session.findById("wnd[1]/usr/txtV-LOW").text = "/ENSURE_CALC"
+                session.findById("wnd[1]/usr/txtENAME-LOW").text = ""
                 session.findById("wnd[1]/tbar[0]/btn[6]").press()
 
                 session.findById("wnd[0]/usr/ctxtSO_BUKRS-LOW").text = f"{i}"

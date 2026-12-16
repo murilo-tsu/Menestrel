@@ -98,6 +98,7 @@ def engdds_gl_accounts_main():
         session.findById("wnd[0]").sendVKey(0)
         session.findById("wnd[0]/tbar[1]/btn[17]").press()
         session.findById("wnd[1]/usr/txtV-LOW").text = "/GLACCOUNT_SUM"
+        session.findById("wnd[1]/usr/txtENAME-LOW").text = ""
         session.findById("wnd[1]/tbar[0]/btn[8]").press()
         session.findById("wnd[0]/usr/txtSO_GJAHR-LOW").text = "2025"
         session.findById("wnd[0]/usr/ctxtSO_BUDAT-LOW").text = "01.01.2025"
@@ -148,6 +149,7 @@ def engdds_gl_accounts_main():
         session.findById("wnd[0]").sendVKey(0)
         session.findById("wnd[0]/tbar[1]/btn[17]").press()
         session.findById("wnd[1]/usr/txtV-LOW").text = "/GLACCOUNT_SUM"
+        session.findById("wnd[1]/usr/txtENAME-LOW").text = ""
         session.findById("wnd[1]/tbar[0]/btn[8]").press()
         session.findById("wnd[0]/usr/txtSO_GJAHR-LOW").text = "2026"
         session.findById("wnd[0]/usr/ctxtSO_BUDAT-LOW").text = "01.01.2026"
@@ -201,6 +203,7 @@ def engdds_gl_accounts_main():
         session.findById("wnd[0]").sendVKey(0)
         session.findById("wnd[0]/tbar[1]/btn[17]").press()
         session.findById("wnd[1]/usr/txtV-LOW").text = "/POAC2026"
+        session.findById("wnd[1]/usr/txtENAME-LOW").text = ""
         session.findById("wnd[1]/tbar[0]/btn[8]").press()
         session.findById("wnd[0]/usr/txtSO_GJAHR-LOW").text = "2025"
         session.findById("wnd[0]/usr/ctxtSO_BUDAT-LOW").text = "01.01.2025"
@@ -249,6 +252,7 @@ def engdds_gl_accounts_main():
         session.findById("wnd[0]").sendVKey(0)
         session.findById("wnd[0]/tbar[1]/btn[17]").press()
         session.findById("wnd[1]/usr/txtV-LOW").text = "/POAC2026"
+        session.findById("wnd[1]/usr/txtENAME-LOW").text = ""
         session.findById("wnd[1]/tbar[0]/btn[8]").press()
         session.findById("wnd[0]/usr/txtSO_GJAHR-LOW").text = "2026"
         session.findById("wnd[0]/usr/ctxtSO_BUDAT-LOW").text = "01.01.2026"
