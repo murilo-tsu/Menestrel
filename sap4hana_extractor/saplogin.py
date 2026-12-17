@@ -5,11 +5,16 @@ import requests
 import threading
 import contextlib
 import logging
-from datetime import datetime
+from datetime import datetime, date
 from requests.auth import HTTPBasicAuth
 import time
 import json
 import re
+
+# Airflow (API REST) :: usado para disparar DAGs e checar a daily_chain do dia
+AIRFLOW_URL = "http://10.91.5.34:8080/api/v1"
+AIRFLOW_USER = "menestrel_api"
+AIRFLOW_PASSWORD = "Zx8GzdrzxLwAg3D3dKDU90hOUCod3FOk"
 
 FILES_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'files.json')
 
@@ -346,9 +351,7 @@ class SAPLogin:
         Cria um módulo capaz de gatilhar uma [D][A][G] através de seu nome no servidor
         """
         # Dados do Servidor
-        airflow_url = f"http://10.91.5.34:8080/api/v1/dags/{dag_name}/dagRuns" 
-        username = "menestrel_api"
-        password = "Zx8GzdrzxLwAg3D3dKDU90hOUCod3FOk"
+        airflow_url = f"{AIRFLOW_URL}/dags/{dag_name}/dagRuns" 
         
 
         headers = {
@@ -366,7 +369,7 @@ class SAPLogin:
                 airflow_url,
                 json=payload,
                 headers=headers,
-                auth=HTTPBasicAuth(username, password),
+                auth=HTTPBasicAuth(AIRFLOW_USER, AIRFLOW_PASSWORD),
                 timeout=10 
             )
             response.raise_for_status()
@@ -376,6 +379,26 @@ class SAPLogin:
             logging.error(f"HTTP Error: {e.response.text}", exc_info=True)
         except Exception as e:
             logging.error(f"Falha em iniciar a [D][A][G]: {str(e)}", exc_info=True)
+
+    def daily_chain_disparada_hoje(self):
+        """
+        True se o Airflow já tem uma minio_daily_chain disparada pelo Menestrel
+        hoje (por qualquer máquina: dag_run_id 'MENESTREL__<data local>').
+        None se o Airflow não respondeu — quem chama decide pelo estado local.
+        """
+        try:
+            r = requests.get(
+                f"{AIRFLOW_URL}/dags/minio_daily_chain/dagRuns",
+                params={"order_by": "-start_date", "limit": 20},
+                auth=HTTPBasicAuth(AIRFLOW_USER, AIRFLOW_PASSWORD),
+                timeout=10
+            )
+            r.raise_for_status()
+            prefixo = f"MENESTREL__{date.today().isoformat()}"
+            return any(run["dag_run_id"].startswith(prefixo) for run in r.json()["dag_runs"])
+        except Exception as erro:
+            logging.warning(f"Airflow :: não foi possível checar a daily_chain de hoje: {erro}")
+            return None
 
     def limpar_variaveis():
         """Limpa variáveis para evitar conflitos entre scripts"""

@@ -71,8 +71,22 @@ def estoque_refresh_executado_hoje():
 
 
 def diaria_pendente_hoje():
-    """True se a diária de hoje ainda não terminou (nunca começou ou ficou incompleta)."""
-    return not carregar_estado()['daily_chain_triggered']
+    """True se a diária de hoje ainda não terminou (nunca começou ou ficou incompleta).
+
+    O daily_state.json é por máquina: antes de repetir a diária, confere no
+    Airflow se outra máquina já disparou a minio_daily_chain hoje. Airflow
+    fora do ar → vale só o estado local.
+    """
+    if carregar_estado()['daily_chain_triggered']:
+        return False
+
+    from saplogin import SAPLogin
+    if SAPLogin().daily_chain_disparada_hoje():
+        logging.info("minio_daily_chain de hoje já disparada no Airflow (outra máquina) — diária não será repetida.")
+        marcar_daily_concluida()
+        return False
+
+    return True
 
 
 def estado_nunca_existiu():
