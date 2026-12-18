@@ -1,4 +1,5 @@
 import win32com.client
+import winreg
 import subprocess
 import os
 import requests
@@ -114,11 +115,20 @@ class SAPLogin:
         r"C:\Program Files (x86)\SAP\FrontEnd\SAPgui\saplogon.exe",
     ]
 
+    def _pasta_sapgui(self):
+        """Pasta do SAP GUI gravada pelo instalador; cai na lista fixa se o registro não tiver."""
+        with contextlib.suppress(OSError):
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\SAP\SAP Shared") as k:
+                pasta = winreg.QueryValueEx(k, "SAPsysdir")[0]
+                if os.path.isfile(os.path.join(pasta, "saplogon.exe")):
+                    return pasta
+        return next((os.path.dirname(p) for p in self.SAPLOGON_PATHS if os.path.isfile(p)), None)
+
     def _initialize_sap_gui(self):
-        path = next((p for p in self.SAPLOGON_PATHS if os.path.isfile(p)), None)
-        if path is None:
-            raise Exception(f"saplogon.exe não encontrado em: {self.SAPLOGON_PATHS}")
-        subprocess.Popen(path)
+        self.pasta_sapgui = self._pasta_sapgui()
+        if self.pasta_sapgui is None:
+            raise Exception(f"saplogon.exe não encontrado (registro SAP Shared\\SAPsysdir nem {self.SAPLOGON_PATHS})")
+        subprocess.Popen(os.path.join(self.pasta_sapgui, "saplogon.exe"))
         time.sleep(10)
         
         self.sap_gui = win32com.client.GetObject('SAPGUI')
@@ -156,88 +166,78 @@ class SAPLogin:
 
         raise Exception(f"SSO não autenticou em {timeout}s (sessão presa na tela de logon)")
 
+    SAP_SYSTEM, SAP_CLIENT = "PRD", "600"
+
+    def _abrir_conexao(self, connection_name, lang, timeout=60):
+        """
+        sapshcut abre a conexão SSO já no idioma pedido (-language): dispensa ZPT/ZEN.
+        Ele se anexa ao saplogon aberto; a conexão nova é a que não existia antes.
+        """
+        antes = {self.application.Children(i).Id for i in range(self.application.Children.Count)}
+        sapshcut = os.path.join(self.pasta_sapgui, "sapshcut.exe")
+        subprocess.Popen(f'"{sapshcut}" -sysname="{connection_name}" -system={self.SAP_SYSTEM} '
+                         f'-client={self.SAP_CLIENT} -language={lang} -command=SESSION_MANAGER')
+        for _ in range(timeout):
+            time.sleep(1)
+            with contextlib.suppress(Exception):
+                for i in range(self.application.Children.Count):
+                    con = self.application.Children(i)
+                    if con.Id not in antes and con.Children.Count > 0:
+                        return con
+        raise Exception(f"sapshcut não abriu a conexão {connection_name} ({lang}) em {timeout}s")
+
     def _perform_login(self, connection_name, lang):
-        # Com SSO não há tela de logon: a sessão abre no idioma padrão do usuário
-        # SAP (SU01/SU3). lang='PT' executa a ZPT, que abre nova sessão em PT.
-        self.connection = self.application.OpenConnection(connection_name, True)
+        # Com SSO não há tela de logon: o idioma vai no -language do sapshcut.
+        self.connection = self._abrir_conexao(connection_name, lang)
         self.session = self.connection.Children(0)
 
         self._aguardar_sso()
 
-        # -- LOGON BALANCING --
-        # Caso exista mais de uma sessão aberta no SAP4HANA, as etapas abaixo
-        # são responsáveis por garantir que apenas 01 sessão seja mantida, evitando
-        # que o código quebre durante sua execução.
-        try:
-            # Etapa 01: Verificar se existe uma tela de pop-up
-            popup = self.session.findById("wnd[1]")
-
-            # Etapa 02: Checar as opções do pop-up para verificar se
-            # se se trata de uma validação de logon
+        # -- POP-UPS DE LOGON --
+        # Logon em PT abre um pop-up de aviso antes; pode vir também o de múltiplos
+        # logins. Trata até 3 em sequência, sempre pelo ID (vale em PT ou EN).
+        for _ in range(3):
             try:
+                popup = self.session.findById("wnd[1]")
+            except Exception:
+                break  # sem pop-up: fluxo normal
 
+            try:
                 self.session.findById("wnd[1]/usr/radMULTI_LOGON_OPT1")
-                logging.info("Múltiplos logins detectados — mantendo sessão atual e encerrando as antigas.")
+            except Exception:
+                # Não é o de múltiplos logins (ex.: aviso do logon em PT): confirma com Enter.
+                logging.info(f"SAP :: pop-up no login confirmado: {popup.Text}")
+                with contextlib.suppress(Exception):
+                    popup.sendVKey(0)
+                self._aguardar_sso()
+                continue
 
-                try:
-                    self.session.findById("wnd[1]/usr/radMULTI_LOGON_OPT1").select()
-                except Exception as erro:
-                    # Caso wnd[1]/usr/ragMULTI_LOGON_OPTI1 não esteja selecionável,
-                    # forçar a seleção do botão de logon. Caso contrário, encerrar.
-                    logging.debug(f"radMULTI_LOGON_OPT1 não selecionável, tentando fallback por índice: {erro}")
-                    try:
-                        radio_area = self.session.findById("wnd[1]/usr")
-                        for i in range(radio_area.Children.Count):
-                            child = radio_area.Children(i)
-                            if child.Type == "RadioButton":
-                                if i == 1:
-                                    child.select()
-                                    break
-                    except Exception as erro_fallback:
-                        logging.warning(f"Fallback de seleção do botão de logon falhou: {erro_fallback}")
-
-                # Prosseguir com o login
-                self.session.findById("wnd[1]/tbar[0]/btn[0]").press()
-
+            logging.info("Múltiplos logins detectados — mantendo sessão atual e encerrando as antigas.")
+            try:
+                self.session.findById("wnd[1]/usr/radMULTI_LOGON_OPT1").select()
             except Exception as erro:
-                logging.warning(f"Pop-up inesperado durante o login (ignorado): {erro}")
+                # Caso wnd[1]/usr/radMULTI_LOGON_OPT1 não esteja selecionável,
+                # forçar a seleção do botão de logon pelo índice.
+                logging.debug(f"radMULTI_LOGON_OPT1 não selecionável, tentando fallback por índice: {erro}")
+                try:
+                    radio_area = self.session.findById("wnd[1]/usr")
+                    for i in range(radio_area.Children.Count):
+                        child = radio_area.Children(i)
+                        if child.Type == "RadioButton" and i == 1:
+                            child.select()
+                            break
+                except Exception as erro_fallback:
+                    logging.warning(f"Fallback de seleção do botão de logon falhou: {erro_fallback}")
+            self.session.findById("wnd[1]/tbar[0]/btn[0]").press()
+            self._aguardar_sso()
 
-        except Exception as erro:
-            logging.debug(f"Nenhum pop-up de login encontrado (fluxo normal): {erro}")
-
-        self._aguardar_sso()
         if self._na_tela_de_logon():
             raise Exception("SSO :: sessão continua na tela de logon após o login")
 
-        if lang == 'PT' and self.session.Info.Language != 'PT':
-            self._trocar_para_sessao_pt()
+        if self.session.Info.Language != lang:
+            logging.warning(f"SAP :: pedido {lang}, sessão abriu em {self.session.Info.Language}")
 
         return self.session
-
-    def _trocar_para_sessao_pt(self, timeout=30):
-        """ZPT abre uma nova sessão em PT; passa a usar ela e fecha a original."""
-        id_antigo = self.session.Id
-        qtd_antes = self.connection.Children.Count
-
-        self.session.findById("wnd[0]/tbar[0]/okcd").text = "ZPT"
-        self.session.findById("wnd[0]").sendVKey(0)
-
-        for _ in range(timeout):
-            time.sleep(1)
-            if self.connection.Children.Count <= qtd_antes:
-                continue
-            for i in range(self.connection.Children.Count):
-                nova = self.connection.Children(i)
-                if nova.Id != id_antigo and not nova.Busy and nova.Info.Language == 'PT':
-                    self.session = nova
-                    logging.info(f"SAP :: sessão trocada para {nova.Id} ({nova.Info.Language})")
-                    try:
-                        self.connection.CloseSession(id_antigo)
-                    except Exception as erro:
-                        logging.warning(f"SAP :: não foi possível fechar a sessão {id_antigo}: {erro}")
-                    return
-
-        raise Exception(f"ZPT não abriu nova sessão em PT em {timeout}s")
 
     def login_to_s4hana(self, lang = 'EN'):
         """Login SAP4HANA"""
