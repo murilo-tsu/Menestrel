@@ -120,13 +120,20 @@ def engdds_estoque_full_main():
                 session.findById("wnd[0]/tbar[1]/btn[17]").press()
                 session.findById("wnd[1]/usr/txtV-LOW").text = "/ENSURE_CALC"
                 session.findById("wnd[1]/usr/txtENAME-LOW").text = ""
-                session.findById("wnd[1]/tbar[0]/btn[6]").press()
+                # session.findById("wnd[1]/tbar[0]/btn[6]").press() 
+                session.findById("wnd[1]/tbar[0]/btn[8]").press()
 
                 session.findById("wnd[0]/usr/ctxtSO_BUKRS-LOW").text = f"{i}"
                 session.findById("wnd[0]/usr/ctxtSO_BUDAT-LOW").text = f"{f(dt.day)}.{f(dt.month)}.{dt.year}"
                 session.findById("wnd[0]/usr/ctxtSO_BUDAT-HIGH").text = f"{f(dt.day)}.{f(dt.month)}.{dt.year}"
                 session.findById("wnd[0]/usr/chkP_SB").selected = True
                 session.findById("wnd[0]/usr/btn%_SO_MATNR_%_APP_%-VALU_PUSH").press()
+
+                try:
+                    session.findById("wnd[0]/usr/btn%_SO_MATNR_%_APP_%-VALU_PUSH").press()
+                except:
+                    logging.info("Bypass de controle de tela para seleção de material")
+
                 session.findById("wnd[1]/usr/tabsTAB_STRIP/tabpINTL").select()
                 session.findById("wnd[1]/usr/tabsTAB_STRIP/tabpINTL/ssubSCREEN_HEADER:SAPLALDB:3020/tblSAPLALDBINTERVAL/ctxtRSCSEL_255-ILOW_I[1,0]").text = "1000000000"
                 session.findById("wnd[1]/usr/tabsTAB_STRIP/tabpINTL/ssubSCREEN_HEADER:SAPLALDB:3020/tblSAPLALDBINTERVAL/ctxtRSCSEL_255-IHIGH_I[2,0]").text = "1999999999"
